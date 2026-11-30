@@ -90,14 +90,7 @@ TR::Instruction *TR_ARM64Recompilation::generatePrePrologue()
 
 TR::Instruction *TR_ARM64Recompilation::generatePrologue(TR::Instruction *cursor)
 {
-#if 1
-    TR::Recompilation *recomp = comp()->getRecompilationInfo();
-    if (!recomp->useSampling()) {
-        // counting recompilation
-        TR_UNIMPLEMENTED();
-    }
-#else
-    if (couldBeCompiledAgain()) {
+    if (!useSampling() && couldBeCompiledAgain()) {
         // counting recompilation
         // x9 may contain the vtable offset, and must be preserved here
         // See PicBuilder.spp and Recompilation.spp
@@ -106,45 +99,41 @@ TR::Instruction *TR_ARM64Recompilation::generatePrologue(TR::Instruction *cursor
         TR::Register *x10 = machine->getRealRegister(TR::RealRegister::x10);
         TR::Register *lr = machine->getRealRegister(TR::RealRegister::lr); // Link Register
         TR::Register *xzr = machine->getRealRegister(TR::RealRegister::xzr); // zero register
-        TR::Node *firstNode = _compilation->getStartTree()->getNode();
+        TR::Node *firstNode = comp()->getStartTree()->getNode();
         TR::LabelSymbol *snippetLabel = generateLabelSymbol(cg());
 
         // 4 instructions to load the address in x10: Need to be fixed length
-        intptr_t addr = (intptr_t)getCounterAddress();
-        cursor = generateTrg1ImmInstruction(cg(), TR::InstOpCode::movzx, firstNode, x10,
-                                            (addr & 0xFFFF), cursor);
-        cursor = generateTrg1ImmInstruction(cg(), TR::InstOpCode::movkx, firstNode, x10,
-                                            (((addr >> 16) & 0xFFFF) | TR::MOV_LSL16), cursor);
-        cursor = generateTrg1ImmInstruction(cg(), TR::InstOpCode::movkx, firstNode, x10,
-                                            (((addr >> 32) & 0xFFFF) | TR::MOV_LSL32), cursor);
-        cursor = generateTrg1ImmInstruction(cg(), TR::InstOpCode::movkx, firstNode, x10,
-                                            (((addr >> 48) & 0xFFFF) | TR::MOV_LSL48), cursor);
+        uintptr_t addr = (uintptr_t)getCounterAddress();
+        cursor = Inst_Trg1Imm(cg(), OP::movzx, firstNode, x10, addr & 0xFFFF, cursor);
+        cursor = Inst_Trg1Imm(cg(), OP::movkx, firstNode, x10, ((addr >> 16) & 0xFFFF) | TR::MOV_LSL16, cursor);
+        cursor = Inst_Trg1Imm(cg(), OP::movkx, firstNode, x10, ((addr >> 32) & 0xFFFF) | TR::MOV_LSL32, cursor);
+        cursor = Inst_Trg1Imm(cg(), OP::movkx, firstNode, x10, ((addr >> 48) & 0xFFFF) | TR::MOV_LSL48, cursor);
 
-        cursor = generateTrg1MemInstruction(cg(), TR::InstOpCode::ldrimmw, firstNode, x8,
-                                            TR::MemoryReference::createWithDisplacement(cg(), x10, 0), cursor);
+        cursor = Inst_Trg1Mem(cg(), OP::ldrimmw, firstNode, x8, MRef_disp(cg(), x10, 0), cursor);
 
         if (isProfilingCompilation()) {
             // This only applies to JitProfiling, as JProfiling uses sampling
-            TR_ASSERT(_compilation->getProfilingMode() == JitProfiling, "JProfiling should not use counting mechanism to trip recompilation");
+            TR_ASSERT(comp()->getProfilingMode() == JitProfiling,
+                "JProfiling should not use counting mechanism to trip recompilation");
 
-            cursor = generateCompareImmInstruction(cg(), firstNode, x8, 0, false, cursor); // false is for 32-bit comparison
+            cursor = Inst_CompareImm(cg(), firstNode, x8, 0, false, cursor); // false is for 32-bit comparison
             // This is just padding for consistent code length
-            cursor = generateInstruction(cg(), TR::InstOpCode::nop, firstNode, cursor);
+            cursor = cg()->generateNop(firstNode, cursor);
         } else {
-            cursor = generateTrg1Src1ImmInstruction(cg(), TR::InstOpCode::subsimmw, firstNode, x8, x8, 1, cursor);
-            cursor = generateMemSrc1Instruction(cg(), TR::InstOpCode::strimmw, firstNode,
-                                                TR::MemoryReference::createWithDisplacement(cg(), x10, 0), x8, cursor);
+            cursor = Inst_Trg1Src1Imm(cg(), OP::subsimmw, firstNode, x8, x8, 1, cursor);
+            cursor = Inst_MemSrc1(cg(), OP::strimmw, firstNode, MRef_disp(cg(), x10, 0), x8, cursor);
         }
 
         // x8 must contain the saved LR; see Recompilation.spp
-        cursor = generateTrg1Src2Instruction(cg(), TR::InstOpCode::orrx, firstNode, x8, xzr, lr, cursor);
+        // cannot use Inst_Mov() here
+        cursor
+            = new (cg()->trHeapMemory()) TR::ARM64Trg1Src2Instruction(OP::orrx, firstNode, x8, xzr, lr, cursor, cg());
         // This instruction is replaced after successful recompilation
-        cursor = generateInstruction(cg(), TR::InstOpCode::nop, firstNode, cursor);
+        cursor = cg()->generateNop(firstNode, cursor);
         // This instruction checks the flag set by subsimmw or by CompareImm above
-        cursor = generateConditionalBranchInstruction(cg(), firstNode, snippetLabel, TR::CC_LT, cursor);
+        cursor = Inst_ConditionalBranch(cg(), firstNode, snippetLabel, TR::CC_LT, cursor);
         TR::Snippet *snippet = new (cg()->trHeapMemory()) TR::ARM64RecompilationSnippet(snippetLabel, cursor, cg());
         cg()->addSnippet(snippet);
     }
-#endif
     return cursor;
 }
