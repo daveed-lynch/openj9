@@ -80,11 +80,11 @@ FUNC_LABEL(_countingRecompileMethod):
 	mov	x2, x8					// saved LR is the third arg to jitRetranslateMethod
 	ldr	x6, [x30, #J9TR_CountingLR_BodyInfo]	// J9TR_CountingLR_BodyInfo = 0
 	ldr	x6, [x6, #J9TR_BodyInfo_MethodInfo]	// fetch method info
-	ldr	x7, const_jitRetranslateMethod		// load helper address
+	LOAD_FUNC_PTR(x7, const_jitRetranslateMethod)	// load helper address
 	ldr	x0, [x6, #J9TR_MethodInfo_J9Method]	// rammethod is the first arg to jitRetranslateMethod
 	blr	x7					// call jitRetranslateMethod
 	cbnz	x0, L_countingGotNewAddress		// if return value is 0 then no recompilation was performed
-	ldr	x1, [J9SP, #72]				// fetch old startPC
+	ldr	x1, [J9SP, #80]				// fetch old startPC
 	add	x10, x1, #J9TR_CountingPrologueSize	// x10 = old startPC + counting prologue size
 	ldurh	w1, [x1, #J9TR_InterpreterEntryOffset]	// fetch interpreter entry prologue size
 	add	x10, x10, w1, UXTH			// x10 = old startPC + counting prologue size + interpreter entry prologue size
