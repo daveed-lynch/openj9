@@ -190,7 +190,7 @@ FUNC_LABEL(_countingPatchCallSite):
 	ldp	x4, x5, [J9SP], #16
 	ldp	x6, x7, [J9SP], #16
 	ldr	x9, [J9SP], #8				// restore vtable offset
-	b	_countingRecompileMethod
+	b	FUNC_LABEL(_countingRecompileMethod)
 
 // _samplingPatchCallSite
 
