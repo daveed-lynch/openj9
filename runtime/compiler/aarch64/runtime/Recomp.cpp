@@ -20,6 +20,7 @@
  * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0 OR GPL-2.0-only WITH OpenJDK-assembly-exception-1.0
  *******************************************************************************/
 
+#include <limits.h>
 #include "codegen/ARM64ConditionCode.hpp"
 #include "codegen/ARM64Instruction.hpp"
 #include "codegen/InstOpCode.hpp"
@@ -278,7 +279,6 @@ void J9::Recompilation::methodCannotBeRecompiled(void *oldStartPC, TR_FrontEnd *
 
         // bypass the recomp prologue by replacing the first instruction with
         // a branch to the normal prologue
-        int32_t *branchLocation = (int32_t *)((uint8_t *)oldStartPC + getJitEntryOffset(linkageInfo) + OFFSET_COUNTING_BRANCH_FROM_JITENTRY);
         patchAddr = (int32_t *)((uint8_t *)oldStartPC + getJitEntryOffset(linkageInfo));
         distance = OFFSET_COUNTING_BRANCH_FROM_JITENTRY + ARM64_INSTRUCTION_LENGTH;
         int32_t newInstr = encodeDistanceInBranchInstruction(TR::InstOpCode::b, distance);
