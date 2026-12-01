@@ -573,6 +573,17 @@ void J9::ARM64::PrivateLinkage::createPrologue(TR::Instruction *cursor)
 
     TR::Instruction *beforeJittedMethodEntryPointInstruction = cursor;
 
+    // --------------------------------------------------------------------------
+    // Counting recompilation prologue. It must come after the interpreter entry
+    // glue, so that the JIT entry point (startPC + jitEntryOffset) is the first
+    // instruction of the counting prologue, as on Power. See Recomp.cpp and
+    // Recompilation.spp, which depend on this layout.
+    //
+    TR::Recompilation *recomp = comp()->getRecompilationInfo();
+    if (recomp != NULL) {
+        cursor = recomp->generatePrologue(cursor);
+    }
+
     // Entry breakpoint
     //
     if (comp()->getOption(TR_EntryBreakPoints)) {
