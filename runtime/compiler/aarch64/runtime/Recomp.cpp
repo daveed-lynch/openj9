@@ -60,16 +60,12 @@ TR_PersistentJittedBodyInfo *J9::Recompilation::getJittedBodyInfoFromPC(void *st
         int32_t *jitEntry = (int32_t *)((int8_t *)startPC + jitEntryOffset);
         int32_t *branchLocation = (int32_t *)((int8_t *)jitEntry + OFFSET_COUNTING_BRANCH_FROM_JITENTRY);
         int32_t binst = *branchLocation;
-        int32_t toSnippet;
 
-        if ((binst & B_COND_INSTR_MASK) == (TR::InstOpCode::getOpCodeBinaryEncoding(TR::InstOpCode::b_cond) | TR::CC_LT)) {
-            // blt instruction to snippet
-            toSnippet = ((binst << 8) & 0xFFFFE000) >> 11; // offset (imm19)
-        } else {
-            branchLocation = (int32_t *)((int8_t *)branchLocation + ARM64_INSTRUCTION_LENGTH);
-            binst = *branchLocation;
-            toSnippet = (binst << 6) >> 4; // offset (imm26)
-        }
+        // This is always the blt to the snippet: code generation fails for bodies too large
+        // for a conditional branch to reach the snippet (see OMR::ARM64::CodeGenerator::doBinaryEncoding()).
+        TR_ASSERT((binst & B_COND_INSTR_MASK) == (TR::InstOpCode::getOpCodeBinaryEncoding(TR::InstOpCode::b_cond) | TR::CC_LT),
+            "Expecting blt to the recompilation snippet");
+        int32_t toSnippet = ((binst << 8) & 0xFFFFE000) >> 11; // offset (imm19)
         info = *(TR_PersistentJittedBodyInfo **)((int8_t *)branchLocation + toSnippet + ARM64_INSTRUCTION_LENGTH);
     }
     return info;
@@ -256,7 +252,7 @@ void J9::Recompilation::methodCannotBeRecompiled(void *oldStartPC, TR_FrontEnd *
         patchAddr = (int32_t *)((uint8_t *)oldStartPC + getJitEntryOffset(linkageInfo));
         distance = OFFSET_REVERT_INTP_FIXED_PORTION - 2 * getJitEntryOffset(linkageInfo);
         if (linkageInfo->isCountingMethodBody())
-            distance -= 12; // @@ 4 in p -- should define constant somewhere?
+            distance -= ARM64_INSTRUCTION_LENGTH; // skip the linkage info word between the pre-prologue and startPC
         else
             distance += OFFSET_SAMPLING_PREPROLOGUE_FROM_STARTPC;
 
@@ -347,17 +343,11 @@ void fixupMethodInfoAddressInCodeCache(void *startPC, void *bodyInfo)
         int32_t *jitEntry = (int32_t *)((int8_t *)startPC + jitEntryOffset);
         int32_t *branchLocation = (int32_t *)((int8_t *)jitEntry + OFFSET_COUNTING_BRANCH_FROM_JITENTRY);
         int32_t binst = *branchLocation;
-        int32_t toSnippet;
 
-        if ((binst & B_COND_INSTR_MASK) == (TR::InstOpCode::getOpCodeBinaryEncoding(TR::InstOpCode::b_cond) | TR::CC_LT)) {
-            // blt instruction to snippet
-            toSnippet = ((binst << 8) & 0xFFFFE000) >> 11; // offset (imm19)
-        } else {
-            // next instruction of blt @@ ?? if the method too large?
-            branchLocation = (int32_t *)((int8_t *)branchLocation + ARM64_INSTRUCTION_LENGTH);
-            binst = *branchLocation;
-            toSnippet = (binst << 6) >> 4; // offset (imm26)
-        }
+        // See getJittedBodyInfoFromPC()
+        TR_ASSERT((binst & B_COND_INSTR_MASK) == (TR::InstOpCode::getOpCodeBinaryEncoding(TR::InstOpCode::b_cond) | TR::CC_LT),
+            "Expecting blt to the recompilation snippet");
+        int32_t toSnippet = ((binst << 8) & 0xFFFFE000) >> 11; // offset (imm19)
         *(void **)((int8_t *)branchLocation + toSnippet + ARM64_INSTRUCTION_LENGTH) = bodyInfo;
     }
     return;

@@ -44,7 +44,7 @@
 	.set	J9TR_CountingLR_BodyInfo, 0
 	.set	J9TR_CountingLR_StartPC, 8
 	.set	J9TR_CountingPrologueSize, 40 // 10 instructions
-	.set	J9TR_CPatchLR_Branch, 0 // @@ need to be determined
+	.set	J9TR_CPatchLR_Branch, 0 // LR points at the B.cond following the patched BL
 	.set	J9TR_SamplingLR_BodyInfo, 0
 	.set	J9TR_SamplingLR_StartPC, 16
 	.set	J9TR_BodyInfo_MethodInfo, 8
@@ -172,7 +172,7 @@ FUNC_LABEL(_countingPatchCallSite):
 	stp	x6, x7, [J9SP, #48]
 	str	x9, [J9SP, #64]
 	ldr	w2, [x30, #J9TR_CPatchLR_Branch]
-	sbfx	x3, x2, #5, #19				// extract imm19 from B.cond instruction @@
+	sbfx	x3, x2, #5, #19				// extract imm19 from B.cond instruction
 	add	x4, x30, x3, LSL #2
 	add	x4, x4, #4
 	ldr	x3, [x4, #J9TR_CountingLR_BodyInfo]
