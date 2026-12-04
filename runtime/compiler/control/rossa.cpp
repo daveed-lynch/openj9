@@ -280,6 +280,24 @@ extern "C" IDATA j9jit_testarossa_err(struct J9JITConfig *jitConfig, J9VMThread 
 
         TR_PersistentMethodInfo *pmi = jbi->getMethodInfo();
 
+        // TEMPORARY TEST HOOK -- REMOVE BEFORE COMMITTING.
+        // If TR_testInvalidateMethod=<name> is set, the first time a counting body of a method with that
+        // name trips its counter, mark the body as invalidated. This reproduces what a failed preexistence
+        // assumption or HCR does, without needing either. Together with -Xjit:failRecompile it drives
+        // J9::Recompilation::methodCannotBeRecompiled() down its "revert to interpreter" path.
+        {
+            static char *testInvalidateMethod = feGetEnv("TR_testInvalidateMethod");
+            if (testInvalidateMethod && linkageInfo->isCountingMethodBody() && !jbi->getIsInvalidated()) {
+                J9UTF8 *name = J9ROMMETHOD_NAME(J9_ROM_METHOD_FROM_RAM_METHOD(method));
+                if (strlen(testInvalidateMethod) == J9UTF8_LENGTH(name)
+                    && 0 == memcmp(testInvalidateMethod, J9UTF8_DATA(name), J9UTF8_LENGTH(name))) {
+                    fprintf(stderr, "TR_testInvalidateMethod: invalidating counting body, oldStartPC %p\n", oldStartPC);
+                    fflush(stderr);
+                    jbi->setIsInvalidated(TR_JitBodyInvalidations::Preexistence);
+                }
+            }
+        }
+
         if (pmi && pmi->hasBeenReplaced()) // HCR
         {
             // Obsolete method bodies are invalid.
